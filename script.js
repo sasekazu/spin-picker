@@ -9,14 +9,19 @@
   const CENTER = canvas.width / 2;
   const RADIUS = canvas.width / 2 - 4;
 
-  const SPIN_SPEED = Math.PI * 3; // rad/sec while spinning at constant speed
+  const MIN_SPIN_SPEED = Math.PI * 2.5; // initial rad/sec on press
+  const MAX_SPIN_SPEED = Math.PI * 5;   // max rad/sec while holding
+  const SPIN_ACCEL = Math.PI * 2;       // rad/sec^2 while holding
 
   let items = [];
   let colors = [];
   let currentRotation = 0;
+  let currentSpeed = MIN_SPIN_SPEED;
   let phase = 'idle'; // 'idle' | 'spinning' | 'stopping'
   let lastFrameTime = 0;
   let animFrameId = null;
+  let activePointerId = null;
+  let activeKey = null;
 
   function generateColors(count) {
     const result = [];
@@ -135,17 +140,20 @@
   function startSpin() {
     if (phase !== 'idle' || items.length === 0) return;
     phase = 'spinning';
-    startBtn.textContent = 'STOP';
+    currentSpeed = MIN_SPIN_SPEED;
+    startBtn.textContent = 'RELEASE TO STOP';
+    startBtn.classList.add('holding');
     resultEl.textContent = '';
     lastFrameTime = performance.now();
     animFrameId = requestAnimationFrame(spinLoop);
   }
 
-  // Keep spinning at constant speed until STOP is pressed
+  // Spin and gently accelerate while the button is held down
   function spinLoop(now) {
-    const elapsed = (now - lastFrameTime) / 1000;
+    const elapsed = Math.min((now - lastFrameTime) / 1000, 0.1);
     lastFrameTime = now;
-    currentRotation += SPIN_SPEED * elapsed;
+    currentSpeed = Math.min(MAX_SPIN_SPEED, currentSpeed + SPIN_ACCEL * elapsed);
+    currentRotation += currentSpeed * elapsed;
     drawWheel();
     if (phase === 'spinning') {
       animFrameId = requestAnimationFrame(spinLoop);
@@ -155,6 +163,12 @@
   function stopSpin() {
     if (phase !== 'spinning') return;
     phase = 'stopping';
+    if (animFrameId !== null) {
+      cancelAnimationFrame(animFrameId);
+      animFrameId = null;
+    }
+    startBtn.classList.remove('holding');
+    startBtn.textContent = 'STOPPING...';
     startBtn.disabled = true;
 
     // Pick the winner now, then work backward to the rotation that lands it on the pointer
@@ -172,9 +186,9 @@
     let deltaToTarget = baseTarget - currentMod;
     if (deltaToTarget < 0) deltaToTarget += Math.PI * 2;
 
-    // Decelerate at a constant rate from the current speed (SPIN_SPEED) down to 0.
+    // Decelerate at a constant rate from the current speed down to 0.
     // Average speed is v0/2, so derive the extra full turns from the target duration.
-    const v0 = SPIN_SPEED;
+    const v0 = currentSpeed;
     const targetDurationSec = 3.5 + Math.random() * 1.5;
     const idealDistance = v0 * targetDurationSec / 2;
     const extraTurns = Math.max(2, Math.round((idealDistance - deltaToTarget) / (Math.PI * 2)));
@@ -195,7 +209,8 @@
         currentRotation = finalRotation;
         drawWheel();
         phase = 'idle';
-        startBtn.textContent = 'START';
+        animFrameId = null;
+        startBtn.textContent = 'HOLD TO SPIN';
         startBtn.disabled = false;
         resultEl.textContent = `Selected: ${items[winnerIndex]}`;
       }
@@ -204,12 +219,51 @@
     animFrameId = requestAnimationFrame(animate);
   }
 
-  startBtn.addEventListener('click', () => {
-    if (phase === 'idle') {
-      startSpin();
-    } else if (phase === 'spinning') {
+  function releaseHold() {
+    activePointerId = null;
+    activeKey = null;
+    if (phase === 'spinning') {
       stopSpin();
     }
+  }
+
+  startBtn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (phase !== 'idle' || items.length === 0) return;
+    activePointerId = e.pointerId;
+    try {
+      startBtn.setPointerCapture(e.pointerId);
+    } catch (err) { /* ignore if pointer capture is unavailable */ }
+    startSpin();
+  });
+
+  function handlePointerRelease(e) {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    releaseHold();
+  }
+
+  startBtn.addEventListener('pointerup', handlePointerRelease);
+  startBtn.addEventListener('pointercancel', handlePointerRelease);
+  window.addEventListener('pointerup', handlePointerRelease);
+  window.addEventListener('pointercancel', handlePointerRelease);
+  startBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  startBtn.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (e.repeat || phase !== 'idle' || activePointerId !== null || items.length === 0) return;
+    activeKey = e.key;
+    startSpin();
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (activeKey === null || e.key !== activeKey) return;
+    releaseHold();
+  });
+
+  window.addEventListener('blur', releaseHold);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseHold();
   });
   textarea.addEventListener('input', updateFromInput);
   copyUrlBtn.addEventListener('click', async () => {

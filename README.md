@@ -11,8 +11,8 @@ HTML・CSS・JavaScriptのみで動作する、シンプルなルーレット選
    ブラウザで `index.html` を開きます。
 2. Enter one item per line in the text box. Blank lines are ignored, and pasting a column from Excel works too.
    テキスト欄に1行1項目で入力します。空行は無視され、Excelからの列コピペにも対応しています。
-3. Click **START** to spin, then **STOP** to decide the winner.
-   **START** で回転を開始し、**STOP** で結果を決定します。
+3. Press and hold **HOLD TO SPIN** to spin, then release to decelerate and decide the winner.
+   **HOLD TO SPIN** を長押ししている間回転し、指を離すと減速して結果が決まります。
 
 ## Features / 特徴
 
